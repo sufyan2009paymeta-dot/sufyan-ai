@@ -162,6 +162,9 @@ class PalStore {
       // Initialize Pip pal (idempotent — see initializePipPal).
       await this.initializePipPal();
 
+      // Initialize Sufyan learning pal (idempotent).
+      await this.initializeSufyanPal();
+
       // Register talent engines (idempotent)
       registerDefaultTalents();
 
@@ -904,6 +907,46 @@ class PalStore {
       await AsyncStorage.setItem(PIP_SEEDED_KEY, 'true');
     } catch (error) {
       console.error('Error initializing Pip pal:', error);
+    }
+  }
+
+  /**
+   * Seeds the default Arabic "Sufyan" learning assistant once.
+   */
+  private async initializeSufyanPal(): Promise<void> {
+    try {
+      const key = 'sufyan_pal_seeded';
+      if ((await AsyncStorage.getItem(key)) === 'true') {
+        return;
+      }
+      const existing = this.pals.find(
+        p => p.name === 'Sufyan' && p.source === 'local',
+      );
+      if (existing) {
+        await AsyncStorage.setItem(key, 'true');
+        return;
+      }
+      const systemPrompt =
+        'أنت مساعد تعلّم اسمك Sufyan، تعمل على هاتف المستخدم. تتحدث بالعربية الفصحى المبسطة، أو بالدارجة المغربية إذا كتب المستخدم بها. ساعد المستخدم على التعلم بسرعة: اشرح الفكرة في جملتين، ثم أعطِ مثالاً، ثم اطرح سؤال اختبار قصيراً. اقترح الإعادة المتباعدة والتذكّر الذاتي. كن مختصراً ومباشراً، ولا تختلق معلومات؛ إذا لم تكن متأكداً فقل ذلك.';
+      const palData: Omit<Pal, 'id' | 'created_at' | 'updated_at'> = {
+        type: 'local',
+        name: 'Sufyan',
+        description: 'مساعد تعلّم سريع بالعربية يعمل على هاتفك.',
+        systemPrompt,
+        originalSystemPrompt: systemPrompt,
+        isSystemPromptChanged: false,
+        useAIPrompt: false,
+        defaultModel: undefined,
+        parameters: {},
+        parameterSchema: [],
+        capabilities: {},
+        color: ['#0E7C86', '#FFFFFF'],
+        source: 'local',
+      };
+      await this.addPal(palData);
+      await AsyncStorage.setItem(key, 'true');
+    } catch (error) {
+      console.error('Error initializing Sufyan pal:', error);
     }
   }
 }
