@@ -1,0 +1,50 @@
+name: Android APK (Sufyan)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.21.0'
+          cache: yarn
+      - run: yarn install
+      - run: INIT_CWD="$GITHUB_WORKSPACE" node node_modules/react-native-enriched-markdown/postinstall.mjs
+        continue-on-error: true
+      - name: Placeholder config (no Firebase/PalsHub backend)
+        run: |
+          cat > android/app/google-services.json <<'JSON'
+          {"project_info":{"project_number":"000000000000","project_id":"sufyan-local","storage_bucket":"sufyan-local.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0123456789abcdef","android_client_info":{"package_name":"com.sufyan.assistant"}},"api_key":[{"current_key":"AIzaSyDUMMYDUMMYDUMMYDUMMYDUMMYDUMMY00"}]}],"configuration_version":"1"}
+          JSON
+          printf 'APP_URL=pocketpal://app\nENABLE_PALSHUB_INTEGRATION=false\nENABLE_AUTHENTICATION=false\nENABLE_OFFLINE_MODE=true\n' > .env
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+      - name: Build arm64 release APK
+        working-directory: android
+        env:
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew assembleProdRelease -PreactNativeArchitectures=arm64-v8a \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" \
+            -Pandroid.injected.signing.store.password="$KSP" \
+            -Pandroid.injected.signing.key.alias=sufyan \
+            -Pandroid.injected.signing.key.password="$KSP" --no-daemon --stacktrace
+      - name: Verify signature
+        run: |
+          AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+          for f in $(find android/app/build/outputs/apk -name '*.apk'); do ls -l "$f"; $AS verify --verbose --print-certs "$f" | grep -E "Verifies|SHA-256|signers"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sufyan-ai-apk
+          path: android/app/build/outputs/apk/prod/release/*.apk
